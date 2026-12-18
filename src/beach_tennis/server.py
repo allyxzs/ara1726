@@ -1,0 +1,56 @@
+"""Local-only HTTP server (stdlib http.server)."""
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from .core import DEMO, analyze
+from .web import PAGE
+
+PORT = 17260
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _json(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/":
+            body = PAGE.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif self.path == "/api/health":
+            self._json(200, {"ok": True, "agente": "ara1726", "porta": PORT})
+        elif self.path == "/api/demo":
+            self._json(200, analyze(DEMO))
+        else:
+            self._json(404, {"error": "not found"})
+
+    def do_POST(self):
+        if self.path != "/api/plan":
+            self._json(404, {"error": "not found"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            data = json.loads(self.rfile.read(length) or b"{}")
+            self._json(200, analyze(data))
+        except (ValueError, json.JSONDecodeError) as exc:
+            self._json(400, {"error": str(exc)})
+
+    def log_message(self, *args):
+        pass
+
+
+def serve(port=PORT):
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    print(f"ara1726 Beach Tennis Planner at http://127.0.0.1:{port} (Ctrl+C to stop)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
